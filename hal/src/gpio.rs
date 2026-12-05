@@ -1,188 +1,283 @@
+use core::cell::UnsafeCell;
+use core::convert::Infallible;
 use core::marker::PhantomData;
+
+use embedded_hal::digital::{
+    ErrorType, InputPin as InputPinHal, OutputPin as OutputPinHal,
+};
 use paste::paste;
+use seq_macro::seq;
 
-use embedded_hal::digital::{ErrorType, OutputPin};
+use crate::pac;
+use crate::iomux::{self, Iomux, Pin as IomuxPin, PinFunction, Supports};
 
-pub trait PinMode {}
+struct PortSlot<T>(UnsafeCell<Option<T>>);
 
+// Safety: written once from `init`, before any pin proxy is used.
+// Each pin bit has a single proxy, and set/clear registers are bit-atomic.
+unsafe impl<T> Sync for PortSlot<T> {}
+
+impl<T> PortSlot<T> {
+    const fn new() -> Self {
+        Self(UnsafeCell::new(None))
+    }
+
+    fn init(&self, value: T) {
+        let slot = unsafe { &mut *self.0.get() };
+        if slot.is_some() {
+            panic!("gpio port already initialized");
+        }
+        *slot = Some(value);
+    }
+
+    fn get(&self) -> &T {
+        unsafe { (*self.0.get()).as_ref() }.expect("gpio port not initialized")
+    }
+}
+
+static GPIOA: PortSlot<pac::Gpioa> = PortSlot::new();
+static GPIOB: PortSlot<pac::Gpiob> = PortSlot::new();
+static GPIOC: PortSlot<pac::Gpioc> = PortSlot::new();
+
+pub struct Unconfigured;
 pub struct Input;
-impl PinMode for Input {}
 pub struct Output;
-impl PinMode for Output {}
 
-// impl<const G: u8, const N: u8> InputPin for Pin<G, N, Input> {
-//     #[inline(always)]
-//     fn is_high(&mut self) -> Result<bool, Self::Error> {
-//         Ok(self._is_high())
-//     }
-//     #[inline(always)]
-//     fn is_low(&mut self) -> Result<bool, Self::Error> {
-//         Ok(self._is_low())
-//     }
-// }
+/// Ownership proxy for one physical pin
+/// `F` is the existing `GpioxN` function type
+/// `MODE` is the only direction it can be used in
+/// PINCM and PF come from `IomuxPin` and `Supports`.
+pub struct Pin<P, F, MODE> {
+    _pin: P,
+    _func: PhantomData<F>,
+    _mode: PhantomData<MODE>,
+}
 
-macro_rules! gpio {
-    ($GPIO_PORT:ident, $GPIO_NUM:literal, $GPIO_PAC: ident, [$($PIN_NUMS:literal),*]) => {
+// Annoying N based functions
+trait GpioSignal: PinFunction {
+    fn doe_set();
+    fn doe_clr();
+    fn dout_set();
+    fn dout_clr();
+    fn din_is_high() -> bool;
+}
 
-        paste! {
-            pub mod [<gpio $GPIO_PORT _mod>] {
-
-                use crate::pac::$GPIO_PAC as $GPIO_PAC;
-                use crate::pac::Iomux as Iomux;
-                use super::{OutputPin, ErrorType, Input, Output, PinMode};
-                use super::PhantomData;
-                use core::convert::Infallible;
-
-
-
-                pub struct Pin<const N: u8, MODE: PinMode = Input> {
-                    _mode: PhantomData<MODE>,
-                }
-
-                impl<const N: u8, MODE: PinMode> Pin<N, MODE> {
-                    pub fn new() -> Self {
-                        Self { _mode: PhantomData }
-                    }
-
-                    fn enable_output(&self) {
-                        let gpio = unsafe { &*$GPIO_PAC::ptr() };
-
-                        let iomux = unsafe { &*Iomux::ptr() };
-                        let pincm: usize = match stringify!($GPIO_PORT) {
-                            "a" =>  (match N {
-                                            0| 1 => N+1,
-                                            2| 3| 4| 5| 6 => N+5,
-                                            7 => N+7,
-                                            8| 9 => N+11,
-                                            10| 11 => N+15,
-                                            12| 13| 14| 15| 16 => N+26,
-                                            17| 18| 19| 20 => N + 32,
-                                            21| 22 => N + 35,
-                                            23| 24| 25 => N + 44,
-                                            26| 27 => N + 47,
-                                            28| 29| 30 => N - 25,
-                                            _ => panic!("What is this pin??")
-                                        }) as usize - 1,
-                            "b" => (match N {
-                                            0| 1 => N+12,
-                                            2| 3| 4| 5 => N+13,
-                                            6| 7| 8| 9| 10| 11| 12| 13| 14| 15| 16 => N+21,
-                                            17| 18| 19 => N + 36,
-                                            20| 21| 22| 23| 24 => N+42,
-                                            25| 26| 27 => N+45,
-                                            28| 29| 30| 31 => N-7,
-
-                                            _ => panic!("What is this pin??")
-                                        }) as usize - 1,
-                            "c" =>  (match N {
-                                            0| 1| 2| 3| 4| 5 => N+43,
-                                            6| 7| 8| 9       => N+52,
-
-                                            _ => panic!("What is this pin??")
-
-                                        }) as usize - 1,
-                            _ => panic!("Unknown GPIO Port")
-                            };
-                        iomux.iomux_pincm(pincm).write(|w| unsafe { w.bits(0x80 | 0x1) });
-                        gpio.[<gpio $GPIO_PORT _doeset31_0>]().write(|w| unsafe { w.bits(1 << N) });
-                    }
-
-                    pub fn into_output(&self) -> Pin::<N, Output> {
-                        let pin = Pin::<N, Output>::new();
-                        pin.enable_output();
-                        pin
-                    }
-                }
-
-                impl<const N: u8> Pin<N, Output> {
-                    fn write_low(&mut self) {
-                        let gpio = unsafe { &*$GPIO_PAC::ptr() };
-                        gpio.[<gpio $GPIO_PORT _ doutclr31_0>]().write(|w|
-                            unsafe { w.bits(1 << N) });
-                    }
-                    fn write_high(&mut self) {
-                        let gpio = unsafe { &*$GPIO_PAC::ptr() };
-                        gpio.[<gpio $GPIO_PORT _ doutset31_0>]().write(|w|
-                            unsafe { w.bits(1 << N) });
-                    }
-                    pub fn set_low(&mut self) {
-                        self.write_low();
-                    }
-                    pub fn set_high(&mut self) {
-                        self.write_high();
-                    }
-                }
-
-                impl<const N: u8, MODE: PinMode> ErrorType for Pin<N, MODE> {
-                    type Error = Infallible;
-                }
-
-                impl<const N: u8> OutputPin for Pin<N, Output> {
-                    fn set_low(&mut self) -> Result<(), Self::Error> {
-                        self.write_low();
-                        Ok(())
-                    }
-                    fn set_high(&mut self)-> Result<(), Self::Error>  {
-                        self.write_high();
-                        Ok(())
-                    }
-                }
-
-                pub struct Pins {
-                    $(pub [<pin $PIN_NUMS>]: Pin<$PIN_NUMS>),+
-                }
-
-                pub struct GpioPeripheral {
-                    _gpio: $GPIO_PAC
-                }
-
-                impl GpioPeripheral {
-                    pub fn new(gpio: $GPIO_PAC) -> Self {
-                        gpio.[<gpio $GPIO_PORT _ gprcm>](0).[<gpio $GPIO_PORT _ rstctl>]().write(|w| {
-                            w.resetassert().assert();
-                            w.resetstkyclr().clr();
-                            w.key_unlock().unlock()
+macro_rules! gpio_signals {
+    ($name:ident, $slot:ident, $prefix:ident, $end:literal) => {
+        seq!(N in 0..$end {
+            paste! {
+                impl GpioSignal for iomux::[<$name N>] {
+                    fn doe_set() {
+                        $slot.get().[<$prefix _doeset31_0>]().write(|w| unsafe {
+                            w.bits(1u32 << N)
                         });
-                        gpio.[<gpio $GPIO_PORT _ gprcm>](0).[<gpio $GPIO_PORT _ pwren>]().write(|w| {
-                            w.enable().enable();
-                            w.key_unlock().unlock()
-                        });
-
-                        Self {
-                            _gpio: gpio
-                        }
                     }
 
-                    pub fn pins(&self) -> Pins {
+                    fn doe_clr() {
+                        $slot.get().[<$prefix _doeclr31_0>]().write(|w| unsafe {
+                            w.bits(1u32 << N)
+                        });
+                    }
 
-                        Pins {
-                            $([<pin $PIN_NUMS>]: Pin::<$PIN_NUMS>::new()),+
-                        }
+                    fn dout_set() {
+                        $slot.get().[<$prefix _doutset31_0>]().write(|w| unsafe {
+                            w.bits(1u32 << N)
+                        });
+                    }
 
+                    fn dout_clr() {
+                        $slot.get().[<$prefix _doutclr31_0>]().write(|w| unsafe {
+                            w.bits(1u32 << N)
+                        });
+                    }
+
+                    fn din_is_high() -> bool {
+                        ($slot.get().[<$prefix _din31_0>]().read().bits() & (1u32 << N)) != 0
                     }
                 }
             }
-            pub use [<gpio $GPIO_PORT _ mod>]::GpioPeripheral as [<gpio $GPIO_PORT>];
+        });
+    };
+}
+
+gpio_signals!(Gpioa, GPIOA, gpioa, 31);
+gpio_signals!(Gpiob, GPIOB, gpiob, 32);
+gpio_signals!(Gpioc, GPIOC, gpioc, 10);
+
+macro_rules! enable_port {
+    ($gpio:expr, $prefix:ident) => {
+        paste! {
+            $gpio.[<$prefix _gprcm>](0).[<$prefix _rstctl>]().write(|w| {
+                w.resetassert().assert();
+                w.resetstkyclr().clr();
+                w.key_unlock().unlock()
+            });
+            $gpio.[<$prefix _gprcm>](0).[<$prefix _pwren>]().write(|w| {
+                w.enable().enable();
+                w.key_unlock().unlock()
+            });
+        }
+    };
+}
+
+pub fn init(gpioa: pac::Gpioa, gpiob: pac::Gpiob, gpioc: pac::Gpioc) {
+    enable_port!(gpioa, gpioa);
+    enable_port!(gpiob, gpiob);
+    enable_port!(gpioc, gpioc);
+    GPIOA.init(gpioa);
+    GPIOB.init(gpiob);
+    GPIOC.init(gpioc);
+}
+
+impl<P> Pin<P, (), Unconfigured> {
+    pub const fn new(pin: P) -> Self {
+        Self {
+            _pin: pin,
+            _func: PhantomData,
+            _mode: PhantomData,
         }
     }
 }
 
-gpio!(
-    a,
-    0,
-    Gpioa,
-    [
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-        20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30
-    ]
-);
-gpio!(
-    b,
-    1,
-    Gpiob,
-    [
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-        20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31
-    ]
-);
-gpio!(c, 2, Gpioc, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+#[allow(private_bounds)]
+impl<P> Pin<P, (), Unconfigured> {
+    pub fn into_output<F, const PINCM: usize, const PF: u8>(
+        self,
+        iomux: &Iomux,
+        _signal: F,
+    ) -> Pin<P, F, Output>
+    where
+        P: IomuxPin<PINCM> + Supports<F, PF>,
+        F: GpioSignal,
+    {
+        iomux.set::<P, F, PINCM, PF>(&self._pin);
+        F::doe_set();
+        Pin {
+            _pin: self._pin,
+            _func: PhantomData,
+            _mode: PhantomData,
+        }
+    }
+
+    pub fn into_input<F, const PINCM: usize, const PF: u8>(
+        self,
+        iomux: &Iomux,
+        _signal: F,
+    ) -> Pin<P, F, Input>
+    where
+        P: IomuxPin<PINCM> + Supports<F, PF>,
+        F: GpioSignal,
+    {
+        iomux.set::<P, F, PINCM, PF>(&self._pin);
+        iomux.in_ena(PINCM);
+        F::doe_clr();
+        Pin {
+            _pin: self._pin,
+            _func: PhantomData,
+            _mode: PhantomData,
+        }
+    }
+}
+
+#[allow(private_bounds)]
+impl<P, F> Pin<P, F, Output>
+where
+    F: GpioSignal,
+{
+    pub fn set_high(&self) {
+        F::dout_set();
+    }
+
+    pub fn set_low(&self) {
+        F::dout_clr();
+    }
+
+    pub fn into_input<const PINCM: usize, const PF: u8>(
+        self,
+        iomux: &Iomux,
+    ) -> Pin<P, F, Input>
+    where
+        P: IomuxPin<PINCM> + Supports<F, PF>,
+    {
+        iomux.set::<P, F, PINCM, PF>(&self._pin);
+        iomux.in_ena(PINCM);
+        F::doe_clr();
+        Pin {
+            _pin: self._pin,
+            _func: PhantomData,
+            _mode: PhantomData,
+        }
+    }
+}
+
+#[allow(private_bounds)]
+impl<P, F> Pin<P, F, Input>
+where
+    F: GpioSignal,
+{
+    pub fn is_high(&self) -> bool {
+        F::din_is_high()
+    }
+
+    pub fn is_low(&self) -> bool {
+        !self.is_high()
+    }
+
+    pub fn into_output<const PINCM: usize, const PF: u8>(
+        self,
+        iomux: &Iomux,
+    ) -> Pin<P, F, Output>
+    where
+        P: IomuxPin<PINCM> + Supports<F, PF>,
+    {
+        iomux.set::<P, F, PINCM, PF>(&self._pin);
+        F::doe_set();
+        Pin {
+            _pin: self._pin,
+            _func: PhantomData,
+            _mode: PhantomData,
+        }
+    }
+}
+
+impl<P, F> ErrorType for Pin<P, F, Output>
+where
+    F: GpioSignal,
+{
+    type Error = Infallible;
+}
+
+impl<P, F> ErrorType for Pin<P, F, Input>
+where
+    F: GpioSignal,
+{
+    type Error = Infallible;
+}
+
+impl<P, F> OutputPinHal for Pin<P, F, Output>
+where
+    F: GpioSignal,
+{
+    fn set_low(&mut self) -> Result<(), Self::Error> {
+        Pin::set_low(self);
+        Ok(())
+    }
+
+    fn set_high(&mut self) -> Result<(), Self::Error> {
+        Pin::set_high(self);
+        Ok(())
+    }
+}
+
+impl<P, F> InputPinHal for Pin<P, F, Input>
+where
+    F: GpioSignal,
+{
+    fn is_high(&mut self) -> Result<bool, Self::Error> {
+        Ok(Pin::is_high(self))
+    }
+
+    fn is_low(&mut self) -> Result<bool, Self::Error> {
+        Ok(Pin::is_low(self))
+    }
+}

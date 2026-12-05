@@ -1,6 +1,6 @@
 use crate::dma;
 use crate::pac;
-use crate::test_iomux::{
+use crate::iomux::{
     Iomux, Pin, Spi1Cs0, Spi1Pico, Spi1Poci, Spi1Sck, Supports,
 };
 use paste::paste;

@@ -2,7 +2,7 @@ mod uart_config;
 use crate::dma::{self, dma_config};
 use crate::pac;
 use crate::pin_periph_new;
-use crate::test_iomux::{
+use crate::iomux::{
     Iomux, Pin, Supports, Uart0Rx, Uart0Tx, Uart1Rx, Uart1Tx,
 };
 use core::fmt::Write;

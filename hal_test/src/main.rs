@@ -15,7 +15,12 @@ use panic_halt as _; // you can put a breakpoint on `rust_begin_unwind` to catch
 use cortex_m_rt::entry;
 
 use core::arch::asm;
-use mspm0l2228_hal::{pac, trng};
+use mspm0l2228_hal::{
+    dma, gpio, pac,
+    iomux::{self, Gpioa16, GpioaPinBundle, Gpiob9, Gpiob10, GpiobPinBundle},
+    trng,
+    uart::UartWrite,
+};
 
 #[inline(always)]
 fn delay(millis: u32) {
@@ -29,19 +34,29 @@ fn delay(millis: u32) {
 fn main() -> ! {
     let p = pac::Peripherals::take().unwrap();
 
-    let gpioa = mspm0l2228_hal::gpio::gpioa::new(p.gpioa);
-    let gpiob = mspm0l2228_hal::gpio::gpiob::new(p.gpiob);
-    let gpioa_pins = gpioa.pins();
-    let gpiob_pins = gpiob.pins();
-    let mut blue_led = gpioa_pins.pin16.into_output();
-    let mut red_led = gpiob_pins.pin10.into_output();
-    let mut green_led = gpiob_pins.pin9.into_output();
+    gpio::init(p.gpioa, p.gpiob, p.gpioc);
+    let dma = dma::Dma::new(p.dma);
+    let chans = dma.chans();
+
+    let iomux = iomux::Iomux::new(p.iomux);
+    let bundle_a = GpioaPinBundle::new();
+    let bundle_b = GpiobPinBundle::new();
+    let blue_led = gpio::Pin::new(bundle_a.pa16).into_output(&iomux, Gpioa16);
+    let red_led = gpio::Pin::new(bundle_b.pb10).into_output(&iomux, Gpiob10);
+    let green_led = gpio::Pin::new(bundle_b.pb9).into_output(&iomux, Gpiob9);
 
     blue_led.set_high();
     let trng = mspm0l2228_hal::trng::Trng::new(p.trng, trng::ClockDiv::Div2);
     blue_led.set_low();
 
-    let spi = mspm0l2228_hal::spi::SPI0::new(p.spi0, &p.iomux);
+    let uart = mspm0l2228_hal::uart::Uart0::new(
+        p.uart0,
+        &iomux,
+        chans.chan2,
+        115200,
+        bundle_a.pa11,
+        bundle_a.pa10,
+    );
 
     match trng {
         Ok(trng) => loop {
@@ -61,6 +76,7 @@ fn main() -> ! {
             };
 
             delay(100);
+            uart.write_byte('a' as u8);
         },
         Err(trng::TrngInitError::AnalogBlockHealthCheck) => loop {
             red_led.set_high();
