@@ -33,17 +33,19 @@ impl Dma {
             .dma_dmachan(ID.into())
             .dma_dmactl()
             .modify(|_, w| w.dmareq().request());
-        self._dma.dma_cpu_int(0).dma_cpu_int_imask().modify(
-            |_, w| match ID {
-            0 => w.dmach0().set_(),
-            1 => w.dmach1().set_(),
-            2 => w.dmach2().set_(),
-            3 => w.dmach3().set_(),
-            4 => w.dmach4().set_(),
-            5 => w.dmach5().set_(),
-            6 => w.dmach6().set_(),
-            _ => panic!(),
-        });
+        self._dma
+            .dma_cpu_int(0)
+            .dma_cpu_int_imask()
+            .modify(|_, w| match ID {
+                0 => w.dmach0().set_(),
+                1 => w.dmach1().set_(),
+                2 => w.dmach2().set_(),
+                3 => w.dmach3().set_(),
+                4 => w.dmach4().set_(),
+                5 => w.dmach5().set_(),
+                6 => w.dmach6().set_(),
+                _ => panic!(),
+            });
     }
 
     pub fn disable<const ID: u8>(&self, _: &Channel<ID>) {
@@ -53,7 +55,11 @@ impl Dma {
             .write(|w| w.dmaen().disable());
     }
 
-    pub fn dma_init<const ID: u8>(&self, _: &Channel<ID>, config: &dma_config::DmaConfig) {
+    pub fn dma_init<const ID: u8>(
+        &self,
+        _: &Channel<ID>,
+        config: &dma_config::DmaConfig,
+    ) {
         self._dma.dma_dmachan(ID.into()).dma_dmactl().write(|w| {
             match config.src_increment {
                 dma_config::Increment::Unchanged => w.dmasrcincr().unchanged(),

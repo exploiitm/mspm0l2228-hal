@@ -85,10 +85,12 @@ impl AesAdv<ModeECB, WithDma> {
 
         while self._aes.aesadv_ctrl().read().cntxt_rdy().is_notready() {}
         let data_out_addr: u32 = out_buf.as_ptr().addr() as u32;
-        let aes_data_out_addr: u32 = self._aes.aesadv_data_out().as_ptr().addr() as u32;
+        let aes_data_out_addr: u32 =
+            self._aes.aesadv_data_out().as_ptr().addr() as u32;
 
         let data_in_addr: u32 = data.as_ptr().addr() as u32;
-        let aes_data_in_addr: u32 = self._aes.aesadv_data_in().as_ptr().addr() as u32;
+        let aes_data_in_addr: u32 =
+            self._aes.aesadv_data_in().as_ptr().addr() as u32;
 
         let chan0 = self._chan0.as_ref().unwrap();
         let chan1 = self._chan1.as_ref().unwrap();
@@ -133,10 +135,12 @@ impl AesAdv<ModeECB, WithDma> {
 
         while self._aes.aesadv_ctrl().read().cntxt_rdy().is_notready() {}
         let data_out_addr: u32 = out_buf.as_ptr().addr() as u32;
-        let aes_data_out_addr: u32 = self._aes.aesadv_data_out().as_ptr().addr() as u32;
+        let aes_data_out_addr: u32 =
+            self._aes.aesadv_data_out().as_ptr().addr() as u32;
 
         let data_in_addr: u32 = data.as_ptr().addr() as u32;
-        let aes_data_in_addr: u32 = self._aes.aesadv_data_in().as_ptr().addr() as u32;
+        let aes_data_in_addr: u32 =
+            self._aes.aesadv_data_in().as_ptr().addr() as u32;
 
         let chan0 = self._chan0.as_ref().unwrap();
         let chan1 = self._chan1.as_ref().unwrap();

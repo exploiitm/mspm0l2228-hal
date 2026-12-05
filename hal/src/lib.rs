@@ -7,6 +7,7 @@ pub mod gpio;
 pub mod i2c;
 pub mod mpu;
 pub mod spi;
+pub mod test_iomux;
 pub mod trng;
 pub mod uart;
 mod utils;

@@ -26,7 +26,10 @@ impl Flash {
         }
     }
 
-    pub fn simple_erase_page(&self, addr: &u32) -> Result<(), flash_config::FlashError> {
+    pub fn simple_erase_page(
+        &self,
+        addr: &u32,
+    ) -> Result<(), flash_config::FlashError> {
         self.clear_status();
         self.unprotect_sector(addr, flash_config::RegionSelect::Main);
         self.execute_erase_memory(addr, flash_config::CommandSize::Sector)
@@ -39,7 +42,11 @@ impl Flash {
         }
     }
 
-    pub fn simple_write(&self, addr: &u32, buf: &[u32]) -> Result<(), flash_config::FlashError> {
+    pub fn simple_write(
+        &self,
+        addr: &u32,
+        buf: &[u32],
+    ) -> Result<(), flash_config::FlashError> {
         self.clear_status();
         self.unprotect_sector(addr, flash_config::RegionSelect::Main);
         let size = buf.len();
@@ -298,13 +305,16 @@ impl Flash {
             .cpuss_ctl()
             .write(|w| unsafe { w.bits(1 | 0 | 4) });
 
-        let num_banks = self._factoryregion.sramflash().read().mainnumbanks().bits() as u32 + 1;
+        let num_banks =
+            self._factoryregion.sramflash().read().mainnumbanks().bits() as u32
+                + 1;
 
         self._cpuss
             .cpuss_ctl()
             .write(|w| unsafe { w.bits(ctl_temp) });
 
-        let main_flash_size = self._factoryregion.sramflash().read().mainflash_sz().bits() as u32;
+        let main_flash_size =
+            self._factoryregion.sramflash().read().mainflash_sz().bits() as u32;
         let sector = Self::get_flash_sector_number(addr);
         if num_banks > 1 {
             let bank_sectors = main_flash_size / num_banks;
@@ -315,12 +325,19 @@ impl Flash {
         }
     }
 
-    pub fn unprotect_sector(&self, addr: &u32, region_select: flash_config::RegionSelect) {
+    pub fn unprotect_sector(
+        &self,
+        addr: &u32,
+        region_select: flash_config::RegionSelect,
+    ) {
         let sector_number = Self::get_flash_sector_number(addr);
         let sector_in_bank = self.get_flash_sector_number_in_bank(addr);
 
-        let num_banks = self._factoryregion.sramflash().read().mainnumbanks().bits() as u32 + 1;
-        let main_flash_size = self._factoryregion.sramflash().read().mainflash_sz().bits() as u32;
+        let num_banks =
+            self._factoryregion.sramflash().read().mainnumbanks().bits() as u32
+                + 1;
+        let main_flash_size =
+            self._factoryregion.sramflash().read().mainflash_sz().bits() as u32;
 
         match region_select {
             flash_config::RegionSelect::Main => {
@@ -343,9 +360,9 @@ impl Flash {
 
                 if physical_sector_number < 32 {
                     let sectormask = 1 << physical_sector_number;
-                    self._flash
-                        .flashctl_cmdweprota()
-                        .modify(|r, w| unsafe { w.bits(r.bits() & !sectormask) });
+                    self._flash.flashctl_cmdweprota().modify(|r, w| unsafe {
+                        w.bits(r.bits() & !sectormask)
+                    });
                 } else {
                     if sector_in_bank < 256 {
                         let sectormask = if num_banks == 1 {
@@ -354,15 +371,15 @@ impl Flash {
                             1 << (sector_in_bank / 8)
                         };
 
-                        self._flash
-                            .flashctl_cmdweprotb()
-                            .modify(|r, w| unsafe { w.bits(r.bits() & !sectormask) });
+                        self._flash.flashctl_cmdweprotb().modify(
+                            |r, w| unsafe { w.bits(r.bits() & !sectormask) },
+                        );
                     } else if sector_in_bank < 511 {
                         let sectormask = 1 << ((sector_in_bank - 256) / 8);
 
-                        self._flash
-                            .flashctl_cmdweprotc()
-                            .modify(|r, w| unsafe { w.bits(r.bits() & !sectormask) });
+                        self._flash.flashctl_cmdweprotc().modify(
+                            |r, w| unsafe { w.bits(r.bits() & !sectormask) },
+                        );
                     } else {
                         unreachable!()
                     }

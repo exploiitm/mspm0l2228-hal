@@ -138,7 +138,11 @@ impl<DMA: UsesDma> AesAdv<UnInit, DMA> {
 }
 
 impl<MODE: AesMode> AesAdv<MODE, NoDma> {
-    pub fn use_dma(self, chan0: dma::Channel<0>, chan1: dma::Channel<1>) -> AesAdv<MODE, WithDma> {
+    pub fn use_dma(
+        self,
+        chan0: dma::Channel<0>,
+        chan1: dma::Channel<1>,
+    ) -> AesAdv<MODE, WithDma> {
         AesAdv::<MODE, WithDma> {
             _aes: self._aes,
             _chan0: Some(chan0),
@@ -150,7 +154,12 @@ impl<MODE: AesMode> AesAdv<MODE, NoDma> {
 }
 
 impl<MODE: AesMode> AesAdv<MODE, WithDma> {
-    pub fn dma_preconfig(&self, dma: &dma::Dma, chan0: &dma::Channel<0>, chan1: &dma::Channel<1>) {
+    pub fn dma_preconfig(
+        &self,
+        dma: &dma::Dma,
+        chan0: &dma::Channel<0>,
+        chan1: &dma::Channel<1>,
+    ) {
         self._aes
             .aesadv_dma_hs()
             .write(|w| w.dma_data_ack().dma_disable());

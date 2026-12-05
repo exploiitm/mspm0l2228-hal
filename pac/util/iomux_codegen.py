@@ -78,8 +78,54 @@ im_table = im_table.sort_values(by="SIGNAL")
 with open("test_iomux.rs", "w") as f:
     f.write(
         """
+use paste::paste;
+use seq_macro::seq;
+
+#[macro_export]
+macro_rules! pin_periph_new {(
+        $peri:ident,
+        $s_peri: ident,
+        $dma_chan: literal,
+        $($pin:ident),+ $(,)?
+        $(; $($extra_name:ident : $extra_ty:ty),* $(,)?)?
+    ) => {
+        paste! {
+            pub fn new<
+                $(
+                    [<$pin:camel>],
+                    const [<$pin:upper _N>]: usize,
+                    const [<$pin:upper _F>]: u8,
+                )+
+            >(
+                $s_peri: pac::[<$peri>],
+                iomux: &Iomux,
+                _chan: dma::Channel<$dma_chan>
+                $($(, $extra_name: $extra_ty)*)?
+                $(
+                    ,$pin: [<$pin:camel>]
+                )+
+            ) -> Self
+            where
+                $(
+                    [<$pin:camel>]: Supports<[<$peri $pin:camel>], [<$pin:upper _F>]> + Pin<[<$pin:upper _N>]>,
+                )+
+            {
+                iomux
+                    $(
+                        .set($pin)
+                    )+;
+                Self::init(&$s_peri $($(, $extra_name)*)?);
+                Self { $s_peri, _chan }
+            }
+        }
+    };
+}
+
 use crate::pac;
-pub trait PinFunction {}
+
+#[derive(PartialEq)]
+pub enum PinMode { I, O, IO, A }
+pub trait PinFunction {const INE: PinMode;}
 pub trait Supports<F: PinFunction, const PF: u8> {}
 pub trait Pin<const PINCM: usize> {}
 
@@ -87,9 +133,18 @@ pub struct Iomux {
     iomux: pac::Iomux,
 }
 
+// TODO: Input support
 impl Iomux {
     pub fn new(iomux: pac::Iomux) -> Self {
         Self { iomux }
+    }
+
+    pub fn in_ena(&self, pincm: usize) {
+        self.iomux.iomux_pincm(pincm).modify(|_, w| w.inena().enable());
+    }
+
+    pub fn in_dsa(&self, pincm: usize) {
+        self.iomux.iomux_pincm(pincm).modify(|_, w| w.inena().disable());
     }
 
     pub fn set<P, F, const PINCM: usize, const PF: u8>(&self, _pin: P) -> &Self
@@ -99,15 +154,13 @@ impl Iomux {
     {
         self.iomux.iomux_pincm(PINCM).write(|w| {
             unsafe { w.pf().bits(PF) };
+            if F::INE == PinMode::I {self.in_ena(PINCM);}
             w.pc().connected()
         });
 
         self
     }
 }
-
-use paste::paste;
-use seq_macro::seq;
 
 macro_rules! gpio_bundle {
     ($port:ident, $bundle:ident, $start:literal, $end:literal) => {
@@ -135,13 +188,13 @@ gpio_bundle!(C, GpiocPinBundle, 0, 10);
 
 """
         + "\n".join(
-            f"pub struct {i}; impl PinFunction for {i} {{}}"
-            for i, _ in set(im_table["SIGNAL"])
+                f"pub struct {i}; impl PinFunction for {i} {{const INE: PinMode = PinMode::{st.replace("D", "")};}}"
+            for i, st in sorted(set(im_table["SIGNAL"]))
         )
         + "\n\n"
         + "\n".join(
-            f"pub struct {pin}; impl Pin<{pincm[5:]}> for {pin} {{}}"
-            for pin, pincm in set(im_table["PIN"])
+            f"pub struct {pin}; impl Pin<{int(pincm[5:]) - 1}> for {pin} {{}}"
+            for pin, pincm in sorted(set(im_table["PIN"]), key = lambda x: int(x[1][5:]))
         )
         + "\n\n"
         + "\n".join(

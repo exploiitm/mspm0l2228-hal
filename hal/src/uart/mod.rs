@@ -1,6 +1,10 @@
 mod uart_config;
 use crate::dma::{self, dma_config};
 use crate::pac;
+use crate::pin_periph_new;
+use crate::test_iomux::{
+    Iomux, Pin, Supports, Uart0Rx, Uart0Tx, Uart1Rx, Uart1Tx,
+};
 use core::fmt::Write;
 use paste::paste;
 
@@ -24,42 +28,14 @@ pub struct [<Uart $UART_NUM>] {
 }
 
 impl [<Uart $UART_NUM>] {
-    pub fn new(uart: pac::[<Uart $UART_NUM>], iomux: &pac::Iomux, baud_rate: u32, chan: dma::Channel<$CHAN_NUM>) -> [<Uart $UART_NUM>] {
-        iomux.iomux_pincm(
-            match $UART_NUM {
-                0 => 24,
-                1 => 18,
-                _ => panic!()
-            }
-        ).write(|w| {
-            unsafe { w.pf().bits(0x2) }; // UART peripheral selection
-            w.pc().connected()
-        });
-
-        iomux.iomux_pincm(
-            match $UART_NUM {
-                0 => 25,
-                1 => 19,
-                _ => panic!()
-            }
-        ).write(|w| {
-            unsafe { w.pf().bits(0x2) }; // UART peripheral selection
-            w.inena().enable();
-            w.pc().connected()
-        });
-
-        Self::reset(&uart);
-        Self::pwren(&uart);
-        Self::init(&uart, baud_rate);
-        Self::enable(&uart);
-
-        [<Uart $UART_NUM>] { _uart: uart, _chan: chan }
-    }
+    pin_periph_new!([<Uart $UART_NUM>], _uart, $CHAN_NUM, rx, tx; baud_rate: u32);
 }
 
 impl [<Uart $UART_NUM>] {
     fn init(uart: &pac::[<Uart $UART_NUM>], baud_rate: u32) {
-        Self::disable(&uart);
+        Self::reset(uart);
+        Self::pwren(uart);
+        Self::disable(uart);
 
         let mut config = uart_config::UartConfig::default();
         config.baud_rate = match baud_rate {
@@ -205,6 +181,8 @@ impl [<Uart $UART_NUM>] {
                 }
             }
         });
+
+        Self::enable(uart);
     }
 
     fn enable(uart: &pac::[<Uart $UART_NUM>]) {
