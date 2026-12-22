@@ -4,6 +4,7 @@ pub struct DmaConfig {
     pub src_width: Width,
     pub dst_width: Width,
     pub trigger_map: DmaTrigger,
+    pub transfer_mode: TransferMode,
 }
 
 #[allow(dead_code)]
@@ -36,4 +37,10 @@ pub enum DmaTrigger {
     Aes1,
     Uart0Rx,
     Uart1Rx,
+}
+
+#[allow(dead_code)]
+pub enum TransferMode {
+    Single,
+    Block
 }
