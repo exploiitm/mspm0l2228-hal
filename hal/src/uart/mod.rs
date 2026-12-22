@@ -266,6 +266,7 @@ impl [<Uart $UART_NUM>] {
                 src_width: dma_config::Width::Byte,
                 dst_width: dma_config::Width::Byte,
                 trigger_map: dma_config::DmaTrigger::[<Uart $UART_NUM Rx>],
+                transfer_mode: dma_config::TransferMode::Single,
             },
         );
     }
