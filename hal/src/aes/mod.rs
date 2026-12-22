@@ -182,6 +182,7 @@ impl<MODE: AesMode> AesAdv<MODE, WithDma> {
                 src_width: dma_config::Width::Word,
                 dst_width: dma_config::Width::Word,
                 trigger_map: dma_config::DmaTrigger::Aes0,
+                transfer_mode: dma_config::TransferMode::Single
             },
         );
 
@@ -193,6 +194,7 @@ impl<MODE: AesMode> AesAdv<MODE, WithDma> {
                 src_width: dma_config::Width::Word,
                 dst_width: dma_config::Width::Word,
                 trigger_map: dma_config::DmaTrigger::Aes1,
+                transfer_mode: dma_config::TransferMode::Single
             },
         );
     }

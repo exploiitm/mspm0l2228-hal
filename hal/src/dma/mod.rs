@@ -103,8 +103,12 @@ impl Dma {
                 dma_config::Width::LongWord => w.dmadstwdth().long(),
             };
 
-            w.dmaem().normal();
-            w.dmatm().single()
+            match config.transfer_mode{
+                dma_config::TransferMode::Single => w.dmatm().single(),
+                dma_config::TransferMode::Block => w.dmatm().block(),
+            };
+
+            w.dmaem().normal()
         });
 
         self._dma.dma_dmatrig(ID.into()).dma_dmatctl().write(|w| {
