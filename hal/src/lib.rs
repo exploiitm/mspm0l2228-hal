@@ -1,6 +1,7 @@
 #![no_std]
 
 pub mod aes;
+pub mod crc;
 pub mod dma;
 pub mod flash;
 pub mod gpio;
